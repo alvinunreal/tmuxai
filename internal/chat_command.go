@@ -214,7 +214,7 @@ Watch for: ` + watchDesc
 				m.Println(fmt.Sprintf("Cannot set '%s'. Only these keys are allowed: %s", key, strings.Join(AllowedConfigKeys, ", ")))
 				return
 			}
-			value := strings.Join(parts[3:], " ")
+			value := strings.Join(strings.Fields(command)[3:], " ")
 			m.SessionOverrides[key] = config.TryInferType(key, value)
 			m.Println(fmt.Sprintf("Set %s = %v", key, m.SessionOverrides[key]))
 			return
