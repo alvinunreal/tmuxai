@@ -50,7 +50,7 @@ func TestAzureOpenAIEndpoint(t *testing.T) {
 
 func TestAzureOpenAIEndpointSessionOverrides(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openai/deployments/test-dep/chat/completions" {
+		if r.URL.Path != "/TeamEndpoint/openai/deployments/test-dep/chat/completions" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		if got := r.URL.Query().Get("api-version"); got != "2025-04-01-preview" {
@@ -70,7 +70,7 @@ func TestAzureOpenAIEndpointSessionOverrides(t *testing.T) {
 		},
 	}
 	manager := &Manager{Config: cfg, SessionOverrides: make(map[string]interface{})}
-	manager.ProcessSubCommand("/config set azure_openai.api_base " + server.URL)
+	manager.ProcessSubCommand("/config set azure_openai.api_base " + server.URL + "/TeamEndpoint")
 	manager.ProcessSubCommand("/config set azure_openai.api_version 2025-04-01-preview")
 	client := NewAiClient(cfg)
 	client.SetConfigManager(manager)

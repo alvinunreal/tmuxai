@@ -354,7 +354,7 @@ func TryInferType(key, value string) any {
 		if key == fullKey {
 			switch field.Type.Kind() {
 			case reflect.Bool:
-				switch value {
+				switch strings.ToLower(value) {
 				case "true":
 					typedValue = true
 				case "false":
@@ -383,7 +383,7 @@ func TryInferType(key, value string) any {
 					if ntag == nestedKey {
 						switch nf.Type.Kind() {
 						case reflect.Bool:
-							switch value {
+							switch strings.ToLower(value) {
 							case "true":
 								typedValue = true
 							case "false":

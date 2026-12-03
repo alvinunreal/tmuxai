@@ -9,6 +9,18 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestProcessSubCommand_ConfigSetPreservesTextCase(t *testing.T) {
+	manager := &Manager{Config: &config.Config{}, SessionOverrides: make(map[string]any)}
+	manager.ProcessSubCommand("/CONFIG SET STATUS_LINE TmuxAI Ready >")
+	assert.Equal(t, "TmuxAI Ready >", manager.GetPrompt())
+}
+
+func TestProcessSubCommand_ConfigSetAcceptsUppercaseBoolean(t *testing.T) {
+	manager := &Manager{Config: &config.Config{ExecConfirm: true}, SessionOverrides: make(map[string]any)}
+	manager.ProcessSubCommand("/config set exec_confirm FALSE")
+	assert.False(t, manager.GetExecConfirm())
+}
+
 // Test /prepare command behavior with subshell
 func TestProcessSubCommand_PrepareSubshell(t *testing.T) {
 	manager := &Manager{
