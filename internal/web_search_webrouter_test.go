@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 const webrouterResults = `{"provider":"nimble","query":"tmux docs","results":[` +
@@ -48,7 +47,7 @@ func TestWebRouterSearch(t *testing.T) {
 	if resp.Results[1].Snippet != "content fallback" {
 		t.Errorf("content fallback not used: %+v", resp.Results[1])
 	}
-	want := []string{"--from", "webrouter", "webrouter", "search", "--max-results", "2", "--no-data-apis", "--timeout", "18", "--", "-tmux docs"}
+	want := []string{"--from", "webrouter", "webrouter", "search", "--max-results", "2", "--no-data-apis", "--timeout", "9", "--", "-tmux docs"}
 	if call.name != "uvx" || !slices.Equal(call.args, want) {
 		t.Errorf("unexpected command: %s %q", call.name, call.args)
 	}
@@ -96,8 +95,11 @@ func TestWebRouterNoCLI(t *testing.T) {
 	if resp.Error == nil || !strings.Contains(resp.Error.Error(), "pip install webrouter") {
 		t.Errorf("expected an install hint, got %v", resp.Error)
 	}
-	if wp.timeout != webrouterMinTimeoutSeconds*time.Second {
-		t.Errorf("timeout not raised to the minimum: %s", wp.timeout)
+	// The hint must survive SearchEngine's fallback loop to reach the user.
+	engine := NewSearchEngine([]WebSearchProvider{wp}, 5, 6000)
+	if resp := engine.Search(context.Background(), "tmux"); resp.Error == nil ||
+		!strings.Contains(resp.Error.Error(), "pip install webrouter") {
+		t.Errorf("install hint lost by SearchEngine: %v", resp.Error)
 	}
 }
 

@@ -181,6 +181,7 @@ web_search:
     # To use a You.com API key instead (or set YDC_API_KEY in the environment), remove {} above:
     #   api_key: "${YDC_API_KEY}"
     # webrouter: {}                         # keyless; runs the WebRouter CLI (pip install webrouter, or uv installed for uvx)
+    # With uvx the first search downloads the package; raise timeout_seconds to 30 if it times out.
 
 # Web fetch: extract readable content from a URL
 # Fallback chain: direct -> Wayback Machine -> Google Cache

@@ -15,10 +15,6 @@ import (
 	"github.com/alvinunreal/tmuxai/logger"
 )
 
-// webrouterMinTimeoutSeconds is the shortest time the CLI gets: it starts a
-// Python process, and through uvx the first run also downloads the package.
-const webrouterMinTimeoutSeconds = 20
-
 // webrouterEnvKeep lists the environment variables passed to the CLI. Every
 // other variable, API keys included, is left out, so searches stay on
 // WebRouter's keyless backends and nothing is billed to a key that happens to
@@ -51,8 +47,8 @@ func NewWebRouterProvider(command []string, timeoutSeconds int) *WebRouterProvid
 	if len(command) == 0 {
 		command = findWebRouterCommand()
 	}
-	if timeoutSeconds < webrouterMinTimeoutSeconds {
-		timeoutSeconds = webrouterMinTimeoutSeconds
+	if timeoutSeconds <= 0 {
+		timeoutSeconds = 10
 	}
 	return &WebRouterProvider{
 		command: command,
@@ -110,7 +106,7 @@ func (wp *WebRouterProvider) Search(ctx context.Context, query string, maxResult
 	defer cancel()
 	args := append(append([]string{}, wp.command[1:]...),
 		"search", "--max-results", strconv.Itoa(maxResults), "--no-data-apis",
-		"--timeout", strconv.Itoa(int(wp.timeout.Seconds())-2), "--", query)
+		"--timeout", strconv.Itoa(max(int(wp.timeout.Seconds())-1, 1)), "--", query)
 	stdout, stderr, err := wp.run(ctx, wp.command[0], args, webrouterEnv())
 	if err != nil {
 		if ctx.Err() != nil {
