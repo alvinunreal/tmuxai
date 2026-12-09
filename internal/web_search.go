@@ -89,9 +89,11 @@ func (se *SearchEngine) Search(ctx context.Context, query string) SearchResponse
 	start := time.Now()
 	logger.Debug("Starting web search: %s", query)
 
+	var lastErr error
 	for _, provider := range se.providers {
 		resp := provider.Search(ctx, query, se.maxResults)
 		if resp.Error != nil {
+			lastErr = resp.Error
 			continue
 		}
 		duration := time.Since(start)
@@ -103,7 +105,7 @@ func (se *SearchEngine) Search(ctx context.Context, query string) SearchResponse
 	logger.Error("All search providers failed for query: %s", query)
 	return SearchResponse{
 		Results: []SearchResult{},
-		Error:   fmt.Errorf("all search providers unavailable"),
+		Error:   fmt.Errorf("all search providers unavailable (last error: %w)", lastErr),
 	}
 }
 
