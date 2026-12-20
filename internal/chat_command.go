@@ -41,6 +41,8 @@ const helpMessage = `Available commands:
 - /mcp load: Full reload MCP config (shutdown all, reconnect all)
 - /mcp reload: Hot reload MCP config (incremental diff)
 - /mcp unload: Disconnect all MCP servers
+- /yolo: Show whether yolo mode is on or off
+- /yolo [on|off|true|false]: Enable or disable yolo mode for this session
 - /exit: Exit the application`
 
 var commands = []string{
@@ -59,6 +61,7 @@ var commands = []string{
 	"/websearch",
 	"/webfetch",
 	"/mcp",
+	"/yolo",
 }
 
 // checks if the given content is a command
@@ -223,6 +226,10 @@ Watch for: ` + watchDesc
 			fmt.Println(code)
 			return
 		}
+
+	case prefixMatch(commandPrefix, "/yolo"):
+		m.handleYoloCommand(parts)
+		return
 
 	case prefixMatch(commandPrefix, "/kb"):
 		// Handle KB commands: /kb, /kb list, /kb load <name>, /kb unload <name>
@@ -668,6 +675,36 @@ Watch for: ` + watchDesc
 		m.Println(fmt.Sprintf("Unknown command: %s. Type '/help' to see available commands.", command))
 		return
 	}
+}
+
+func (m *Manager) handleYoloCommand(parts []string) {
+	if len(parts) == 1 {
+		m.printYoloStatus()
+		return
+	}
+	if len(parts) != 2 {
+		m.Println("Usage: /yolo [on|off|true|false]")
+		return
+	}
+
+	switch parts[1] {
+	case "on", "true":
+		m.SessionOverrides["yolo"] = true
+		m.printYoloStatus()
+	case "off", "false":
+		m.SessionOverrides["yolo"] = false
+		m.printYoloStatus()
+	default:
+		m.Println("Usage: /yolo [on|off|true|false]")
+	}
+}
+
+func (m *Manager) printYoloStatus() {
+	if m.GetYolo() {
+		m.Println("Yolo: on")
+		return
+	}
+	m.Println("Yolo: off")
 }
 
 // Helper function to check if a command matches a prefix

@@ -831,6 +831,8 @@ Use `/info` to see active MCP servers, tool counts, and estimated token usage.
 | `/reset`                    | Clear chat history and reset all panes.                          |
 | `/config`                   | View current configuration settings                              |
 | `/config set <key> <value>` | Override configuration for current session                       |
+| `/yolo`                     | Show whether yolo mode is on or off                              |
+| `/yolo [on\|off\|true\|false]` | Enable or disable yolo mode for the current session            |
 | `/model`                    | List available models and show current active model              |
 | `/model <name>`             | Switch to a different model configuration                        |
 | `/squash`                   | Manually trigger context summarization                           |
@@ -914,6 +916,8 @@ You can start `tmuxai` with an initial message, task file, model configuration, 
   # Skip all confirmation prompts - commands execute immediately
   tmuxai --yolo "Install and configure nginx"
   ```
+
+  During a session, `/yolo` shows the current state. `/yolo on` or `/yolo true` skips confirmations for the rest of the session. `/yolo off` or `/yolo false` restores them, including after `--yolo` or `yolo: true`. `/clear` and `/reset` leave yolo unchanged. Ctrl-C stops the current run and keeps the current yolo state.
   
   > **Warning**: Use `--yolo` with caution. This mode skips all safety confirmations and executes commands directly. Only use when you trust the AI's command suggestions completely.
 
