@@ -10,7 +10,6 @@ import (
 	"github.com/alvinunreal/tmuxai/internal/mcp"
 	"github.com/alvinunreal/tmuxai/logger"
 	"github.com/alvinunreal/tmuxai/system"
-	"github.com/briandowns/spinner"
 )
 
 type mcpDepthKey struct{}
@@ -26,32 +25,6 @@ func mcpDepthFromCtx(ctx context.Context) int {
 
 func ctxWithMcpDepth(ctx context.Context, depth int) context.Context {
 	return context.WithValue(ctx, mcpDepthKey{}, depth)
-}
-
-// startElapsedSuffix appends a live elapsed-time suffix (e.g. " (12s)") to the
-// spinner so the user sees how long the model has been working. It returns a
-// cleanup func that stops the updater; call it via defer so it runs on every
-// return path, before or after the spinner itself stops.
-func startElapsedSuffix(s *spinner.Spinner) func() {
-	start := time.Now()
-	done := make(chan struct{})
-	go func() {
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-ticker.C:
-				secs := int(time.Since(start).Seconds())
-				s.Suffix = fmt.Sprintf(" (%ds)", secs)
-			}
-		}
-	}()
-	return func() {
-		close(done)
-		s.Suffix = ""
-	}
 }
 
 // dimmedReasoning renders the model's reasoning text in a muted style so it is
@@ -85,13 +58,12 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 		m.squashHistory()
 	}
 
-	s := spinner.New(spinner.CharSets[26], 100*time.Millisecond)
-	s.Start()
-	defer startElapsedSuffix(s)()
+	stopWait := startWaitIndicator("thinking")
+	defer stopWait()
 
 	// check for status change before processing
 	if m.Status == "" {
-		s.Stop()
+		stopWait()
 		return false
 	}
 
@@ -162,12 +134,11 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 
 	history = append(history, m.Messages...)
 
-
 	sending := append(history, currentMessage)
 
 	// Check if AI configuration is available before making the API call
 	if !m.hasValidAIConfiguration() {
-		s.Stop()
+		stopWait()
 		m.Status = ""
 		fmt.Println("⚠️  No AI configuration found.")
 		fmt.Println("Please configure your AI settings:")
@@ -187,7 +158,7 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 
 	result, err := m.AiClient.GetResponseFromChatMessages(ctx, sending, m.GetModel())
 	if err != nil {
-		s.Stop()
+		stopWait()
 		m.Status = ""
 
 		if ctx.Err() == context.Canceled {
@@ -208,7 +179,7 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 
 	// check for status change again
 	if m.Status == "" {
-		s.Stop()
+		stopWait()
 		return false
 	}
 
@@ -216,7 +187,7 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 
 	r, err := m.parseAIResponse(response)
 	if err != nil {
-		s.Stop()
+		stopWait()
 		m.Status = ""
 
 		// Log both to console and debug file
@@ -237,7 +208,7 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 
 	logger.Debug("AIResponse: %s", r.String())
 
-	s.Stop()
+	stopWait()
 
 	responseMsg := ChatMessage{
 		Content:   response,
@@ -376,8 +347,6 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 	// Process MCP tool calls (sequential execution)
 	// Store each tool result as a separate ChatMessage for proper conversation flow
 	if len(r.MCPToolCalls) > 0 && m.McpManager != nil {
-		s.Restart()
-
 		// Append user message and AI response first
 		m.Messages = append(m.Messages, currentMessage, responseMsg)
 
@@ -386,7 +355,11 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 			displayName = strings.ReplaceAll(displayName, "__", ".")
 			m.Println("MCP tool call: " + displayName)
 
-			result, isErr := mcp.ExecuteToolCall(ctx, m.McpManager, m.McpRegistry, call.Name, call.Arguments)
+			stopTools := startWaitIndicator("running tools")
+			result, isErr := func() (string, bool) {
+				defer stopTools()
+				return mcp.ExecuteToolCall(ctx, m.McpManager, m.McpRegistry, call.Name, call.Arguments)
+			}()
 			if isErr {
 				logger.Info("MCP tool %s returned error result", call.Name)
 			}
@@ -400,8 +373,6 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 			})
 			logger.Debug("MCP result for %s: %s", call.Name, safeResult)
 		}
-
-		s.Stop()
 
 		depth := mcpDepthFromCtx(ctx) + 1
 		mcpCtx := ctxWithMcpDepth(ctx, depth)
