@@ -197,6 +197,10 @@ func (m *Manager) GetPrompt() string {
 
 	prompt := tmuxaiColor.Sprint("TmuxAI")
 
+	if badge := m.yoloPromptBadge(); badge != "" {
+		prompt += " " + badge
+	}
+
 	// Show current model if it's not the default or first available model
 	currentModel := m.GetModelsDefault()
 	availableModels := m.GetAvailableModels()
@@ -265,11 +269,22 @@ func (m *Manager) renderPromptTemplate(template string) string {
 		}
 	}
 
+	if strings.Contains(template, "{yolo}") {
+		replacements["{yolo}"] = m.yoloPromptBadge()
+	}
+
 	prompt := template
 	for placeholder, value := range replacements {
 		prompt = strings.ReplaceAll(prompt, placeholder, value)
 	}
 	return prompt
+}
+
+func (m *Manager) yoloPromptBadge() string {
+	if !m.GetYolo() {
+		return ""
+	}
+	return color.New(color.FgRed, color.Bold).Sprint("yolo")
 }
 
 func promptTemplateHasAny(template string, placeholders ...string) bool {

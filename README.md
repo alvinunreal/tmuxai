@@ -917,7 +917,7 @@ You can start `tmuxai` with an initial message, task file, model configuration, 
   tmuxai --yolo "Install and configure nginx"
   ```
 
-  During a session, `/yolo` shows the current state. `/yolo on` or `/yolo true` skips confirmations for the rest of the session. `/yolo off` or `/yolo false` restores them, including after `--yolo` or `yolo: true`. At a confirmation prompt, `a` or `always` approves the current command and turns yolo on. `/clear` and `/reset` leave yolo unchanged. Ctrl-C stops the current run and keeps the current yolo state.
+  During a session, `/yolo` shows the current state. `/yolo on` or `/yolo true` skips confirmations for the rest of the session. `/yolo off` or `/yolo false` restores them, including after `--yolo` or `yolo: true`. At a confirmation prompt, `a` or `always` approves the current command and turns yolo on. While yolo is on, the default prompt shows a red `yolo` badge. `/clear` and `/reset` leave yolo unchanged. Ctrl-C stops the current run and keeps the current yolo state.
   
   > **Warning**: Use `--yolo` with caution. This mode skips all safety confirmations and executes commands directly. Only use when you trust the AI's command suggestions completely.
 
@@ -934,6 +934,12 @@ By default, TmuxAI uses its built-in interactive prompt:
 
 ```text
 TmuxAI »
+```
+
+When yolo mode is on, the default prompt also shows a red `yolo` badge:
+
+```text
+TmuxAI yolo »
 ```
 
 You can customize that prompt/status prefix with `status_line`:
@@ -954,6 +960,7 @@ Available placeholders:
 | `{state}` | Current state symbol, if active |
 | `{state_badge}` | Current state symbol in brackets, if active |
 | `{model_changed}` | Current model badge when it differs from the configured default; requires the `models:` config section |
+| `{yolo}` | Red `yolo` badge while yolo mode is on; empty when yolo is off |
 
 Examples:
 

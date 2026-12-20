@@ -55,6 +55,22 @@ func TestGetPromptLegacyWhenEmpty(t *testing.T) {
 		prompt := m.GetPrompt()
 		assert.Contains(t, prompt, "[claude]")
 	})
+
+	t.Run("yolo badge hidden when off", func(t *testing.T) {
+		m := &Manager{Config: cfg, SessionOverrides: map[string]interface{}{}, LoadedKBs: map[string]string{}, Messages: []ChatMessage{}}
+		m.SetModelsDefault("gpt4")
+		prompt := m.GetPrompt()
+		assert.NotContains(t, prompt, "yolo")
+	})
+
+	t.Run("yolo badge shown when on", func(t *testing.T) {
+		m := &Manager{Config: cfg, SessionOverrides: map[string]interface{}{"yolo": true}, LoadedKBs: map[string]string{}, Messages: []ChatMessage{}}
+		m.SetModelsDefault("gpt4")
+		prompt := m.GetPrompt()
+		assert.Contains(t, prompt, "yolo")
+		assert.Contains(t, prompt, "TmuxAI")
+		assert.Contains(t, prompt, "»")
+	})
 }
 
 func TestGetPromptCustomTemplate(t *testing.T) {
@@ -171,6 +187,39 @@ func TestPromptEmptyStateHasNoAnsiCodes(t *testing.T) {
 	}
 	m := &Manager{Config: cfg, SessionOverrides: map[string]interface{}{}, LoadedKBs: map[string]string{}}
 	m.SetModelsDefault("gpt4")
+	prompt := m.GetPrompt()
+	assert.Empty(t, prompt)
+	assert.False(t, regexp.MustCompile(`\x1b\[[0-9;]*m`).MatchString(prompt))
+}
+
+func TestPromptYoloPlaceholder(t *testing.T) {
+	cfg := &config.Config{
+		StatusLine:   "{app} {yolo} » ",
+		DefaultModel: "gpt4",
+		Models:       map[string]config.ModelConfig{"gpt4": {Provider: "openai", Model: "gpt-4", APIKey: "sk"}},
+	}
+
+	t.Run("empty when off", func(t *testing.T) {
+		m := &Manager{Config: cfg, SessionOverrides: map[string]interface{}{}, LoadedKBs: map[string]string{}}
+		prompt := m.GetPrompt()
+		assert.Contains(t, prompt, "TmuxAI")
+		assert.NotContains(t, prompt, "yolo")
+		assert.NotContains(t, prompt, "{yolo}")
+	})
+
+	t.Run("shows badge when on", func(t *testing.T) {
+		m := &Manager{Config: cfg, SessionOverrides: map[string]interface{}{"yolo": true}, LoadedKBs: map[string]string{}}
+		prompt := m.GetPrompt()
+		assert.Contains(t, prompt, "yolo")
+		assert.NotContains(t, prompt, "{yolo}")
+	})
+}
+
+func TestPromptEmptyYoloHasNoAnsiCodes(t *testing.T) {
+	cfg := &config.Config{
+		StatusLine: "{yolo}",
+	}
+	m := &Manager{Config: cfg, SessionOverrides: map[string]interface{}{}, LoadedKBs: map[string]string{}}
 	prompt := m.GetPrompt()
 	assert.Empty(t, prompt)
 	assert.False(t, regexp.MustCompile(`\x1b\[[0-9;]*m`).MatchString(prompt))
