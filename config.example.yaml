@@ -68,6 +68,14 @@ models:
     api_key: "sk-or-your-openrouter-key"
     base_url: http://localhost:11434/v1
 
+  # Rapid-MLX local server on Apple Silicon: rapid-mlx serve qwen3.5-4b-4bit --port 8000
+  # Any non-empty api_key works unless server auth is enabled; then use that key
+  rapid-mlx:
+    provider: "openrouter"
+    model: "qwen3.5-4b-4bit"
+    api_key: "rapid-mlx"
+    base_url: http://localhost:8000/v1
+
   # Responses API
   codex:
     provider: "openai"
