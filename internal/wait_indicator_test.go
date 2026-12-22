@@ -48,9 +48,11 @@ func TestStartWaitIndicator_StopIsIdempotent(t *testing.T) {
 	stdoutIsTerminal = func() bool { return true }
 	t.Cleanup(func() { stdoutIsTerminal = orig })
 
-	stop := startWaitIndicator("thinking")
-	stop()
-	stop()
+	captureStdout(t, func() {
+		stop := startWaitIndicator("thinking")
+		stop()
+		stop()
+	})
 }
 
 func TestStartWaitIndicator_TTYStopClearsWithoutPanic(t *testing.T) {
@@ -58,9 +60,11 @@ func TestStartWaitIndicator_TTYStopClearsWithoutPanic(t *testing.T) {
 	stdoutIsTerminal = func() bool { return true }
 	t.Cleanup(func() { stdoutIsTerminal = orig })
 
-	stop := startWaitIndicator("summarizing")
-	time.Sleep(20 * time.Millisecond)
-	stop()
+	captureStdout(t, func() {
+		stop := startWaitIndicator("summarizing")
+		time.Sleep(20 * time.Millisecond)
+		stop()
+	})
 }
 
 func captureStdout(t *testing.T, fn func()) string {

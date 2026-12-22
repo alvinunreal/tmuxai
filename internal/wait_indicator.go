@@ -30,7 +30,7 @@ func startWaitIndicator(label string) func() {
 		return func() {}
 	}
 
-	s := spinner.New(waitSpinnerCharset, 100*time.Millisecond)
+	s := spinner.New(waitSpinnerCharset, 100*time.Millisecond, spinner.WithWriterFile(os.Stdout))
 	start := time.Now()
 	setElapsed := func() {
 		s.Lock()
