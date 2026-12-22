@@ -377,7 +377,7 @@ func TestValidateOAuth(t *testing.T) {
 		server ServerConfig
 		valid  bool
 	}{
-		{"https streamable", ServerConfig{Type: "streamable-http", URL: "https://mcp.memcode.in/mcp", OAuth: true}, true},
+		{"https streamable", ServerConfig{Type: "streamable-http", URL: "https://example.com/mcp", OAuth: true}, true},
 		{"sse", ServerConfig{Type: "sse", URL: "https://example.com/sse", OAuth: true}, false},
 		{"stdio", ServerConfig{Type: "stdio", Command: "server", OAuth: true}, false},
 		{"insecure", ServerConfig{Type: "streamable-http", URL: "http://example.com/mcp", OAuth: true}, false},

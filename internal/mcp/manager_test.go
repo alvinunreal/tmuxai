@@ -505,8 +505,8 @@ func TestMCPManagerReconnectServerUnknown(t *testing.T) {
 
 func TestServerOperationLockSerializesSameServer(t *testing.T) {
 	mgr := NewMCPManager(&MCPConfig{})
-	first := mgr.serverOperation("memcode")
-	second := mgr.serverOperation("memcode")
+	first := mgr.serverOperation("remote")
+	second := mgr.serverOperation("remote")
 	if first != second {
 		t.Fatal("same server must share one lifecycle lock")
 	}
@@ -523,11 +523,11 @@ func TestServerOperationLockSerializesSameServer(t *testing.T) {
 }
 
 func TestOAuthCallbackClosedOnShutdown(t *testing.T) {
-	cfg := &MCPConfig{MCPServers: map[string]ServerConfig{"memcode": {OAuth: true}}}
+	cfg := &MCPConfig{MCPServers: map[string]ServerConfig{"remote": {OAuth: true}}}
 	mgr := NewMCPManager(cfg)
 	closed := 0
-	mgr.servers["memcode"] = &ServerInfo{Name: "memcode"}
-	mgr.oauthClose["memcode"] = func() { closed++ }
+	mgr.servers["remote"] = &ServerInfo{Name: "remote"}
+	mgr.oauthClose["remote"] = func() { closed++ }
 	mgr.Shutdown()
 	if closed != 1 {
 		t.Fatalf("OAuth callback close count = %d, want 1", closed)
@@ -538,9 +538,9 @@ func TestOAuthCallbackClosedOnShutdown(t *testing.T) {
 }
 
 func TestLazyReconnectOAuthRequiresExplicitLoad(t *testing.T) {
-	cfg := &MCPConfig{MCPServers: map[string]ServerConfig{"memcode": {OAuth: true}}}
+	cfg := &MCPConfig{MCPServers: map[string]ServerConfig{"remote": {OAuth: true}}}
 	mgr := NewMCPManager(cfg)
-	if LazyReconnect(mgr, "memcode") {
+	if LazyReconnect(mgr, "remote") {
 		t.Fatal("tool-triggered reconnect must not start interactive OAuth")
 	}
 }
