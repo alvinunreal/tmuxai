@@ -21,6 +21,7 @@ type TmuxPaneDetails struct {
 	IsSubShell         bool
 	HistorySize        int
 	HistoryLimit       int
+	AlternateOn        bool
 }
 
 func (p *TmuxPaneDetails) String() string {

@@ -50,6 +50,7 @@ func (m *Manager) squashHistory() {
 			Timestamp: time.Now(),
 		},
 	}
+	m.resetPaneCaptureState()
 	logger.Debug("Context successfully reduced through summarization")
 }
 
