@@ -196,7 +196,7 @@ TmuxAI operates by default in "observe mode". Here's how the interaction flow wo
 5. **If a command is suggested**, TmuxAI will:
 
    - Check if the command matches whitelist or blacklist patterns
-   - Ask for your confirmation (unless the command is whitelisted). The confirmation prompt includes a risk indicator (✓ safe, ? unknown, ! danger) for guidance only - always review commands carefully as the risk scoring is not exhaustive and should not be relied upon for security decisions
+   - Ask for your confirmation (unless the command is whitelisted). The confirmation prompt includes a risk indicator (✓ safe, ? unknown, ! danger) for guidance only - always review commands carefully as the risk scoring is not exhaustive and should not be relied upon for security decisions. Answer `a` or `always` to approve the current command and skip later confirmations for this session.
    - Execute the command in the designated Exec Pane if approved
    - Wait for the `wait_interval` (default: 5 seconds) (You can pause/resume the countdown with `space` or `enter` to stop the countdown)
    - Capture the new output from all panes
@@ -831,6 +831,8 @@ Use `/info` to see active MCP servers, tool counts, and estimated token usage.
 | `/reset`                    | Clear chat history and reset all panes.                          |
 | `/config`                   | View current configuration settings                              |
 | `/config set <key> <value>` | Override configuration for current session                       |
+| `/yolo`                     | Show whether yolo mode is on or off                              |
+| `/yolo [on\|off\|true\|false]` | Enable or disable yolo mode for the current session            |
 | `/model`                    | List available models and show current active model              |
 | `/model <name>`             | Switch to a different model configuration                        |
 | `/squash`                   | Manually trigger context summarization                           |
@@ -914,6 +916,8 @@ You can start `tmuxai` with an initial message, task file, model configuration, 
   # Skip all confirmation prompts - commands execute immediately
   tmuxai --yolo "Install and configure nginx"
   ```
+
+  During a session, `/yolo` shows the current state. `/yolo on` or `/yolo true` skips confirmations for the rest of the session. `/yolo off` or `/yolo false` restores them, including after `--yolo` or `yolo: true`. At a confirmation prompt, `a` or `always` approves the current command and turns yolo on. While yolo is on, the default prompt shows a red `yolo` badge. `/clear` and `/reset` leave yolo unchanged. Ctrl-C stops the current run and keeps the current yolo state.
   
   > **Warning**: Use `--yolo` with caution. This mode skips all safety confirmations and executes commands directly. Only use when you trust the AI's command suggestions completely.
 
@@ -930,6 +934,12 @@ By default, TmuxAI uses its built-in interactive prompt:
 
 ```text
 TmuxAI »
+```
+
+When yolo mode is on, the default prompt also shows a red `yolo` badge:
+
+```text
+TmuxAI yolo »
 ```
 
 You can customize that prompt/status prefix with `status_line`:
@@ -950,6 +960,7 @@ Available placeholders:
 | `{state}` | Current state symbol, if active |
 | `{state_badge}` | Current state symbol in brackets, if active |
 | `{model_changed}` | Current model badge when it differs from the configured default; requires the `models:` config section |
+| `{yolo}` | Red `yolo` badge while yolo mode is on; empty when yolo is off |
 
 Examples:
 

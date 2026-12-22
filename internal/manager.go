@@ -197,6 +197,10 @@ func (m *Manager) GetPrompt() string {
 
 	prompt := tmuxaiColor.Sprint("TmuxAI")
 
+	if badge := m.yoloPromptBadge(); badge != "" {
+		prompt += " " + badge
+	}
+
 	// Show current model if it's not the default or first available model
 	currentModel := m.GetModelsDefault()
 	availableModels := m.GetAvailableModels()
@@ -265,11 +269,63 @@ func (m *Manager) renderPromptTemplate(template string) string {
 		}
 	}
 
+	if strings.Contains(template, "{yolo}") {
+		replacements["{yolo}"] = m.yoloPromptBadge()
+	}
+
+	placeholderOrder := []string{
+		"{app}",
+		"{context}",
+		"{context_used}",
+		"{context_max}",
+		"{model}",
+		"{state}",
+		"{state_badge}",
+		"{model_changed}",
+		"{yolo}",
+	}
+
 	prompt := template
-	for placeholder, value := range replacements {
-		prompt = strings.ReplaceAll(prompt, placeholder, value)
+	for _, placeholder := range placeholderOrder {
+		if value, exists := replacements[placeholder]; exists && value == "" {
+			prompt = removeEmptyPromptPlaceholder(prompt, placeholder)
+		}
+	}
+	for _, placeholder := range placeholderOrder {
+		if value, exists := replacements[placeholder]; exists && value != "" {
+			prompt = strings.ReplaceAll(prompt, placeholder, value)
+		}
 	}
 	return prompt
+}
+
+func removeEmptyPromptPlaceholder(prompt, placeholder string) string {
+	for {
+		idx := strings.Index(prompt, placeholder)
+		if idx == -1 {
+			return prompt
+		}
+		end := idx + len(placeholder)
+		hasLeadingSpace := idx > 0 && prompt[idx-1] == ' '
+		hasTrailingSpace := end < len(prompt) && prompt[end] == ' '
+		switch {
+		case hasLeadingSpace && hasTrailingSpace:
+			prompt = prompt[:idx] + prompt[end+1:]
+		case idx == 0 && hasTrailingSpace:
+			prompt = prompt[end+1:]
+		case end == len(prompt) && hasLeadingSpace:
+			prompt = prompt[:idx-1]
+		default:
+			prompt = prompt[:idx] + prompt[end:]
+		}
+	}
+}
+
+func (m *Manager) yoloPromptBadge() string {
+	if !m.GetYolo() {
+		return ""
+	}
+	return color.New(color.FgRed, color.Bold).Sprint("yolo")
 }
 
 func promptTemplateHasAny(template string, placeholders ...string) bool {

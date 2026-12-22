@@ -240,6 +240,13 @@ func (c *CLIInterface) newCompleter() *completion.CmdCompletionOrList2 {
 				}
 			}
 
+			// Handle /yolo subcommands
+			if len(field) > 0 && field[0] == "/yolo" {
+				if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
+					return []string{"on", "off", "true", "false"}, []string{"on", "off", "true", "false"}
+				}
+			}
+
 			// Handle /prepare subcommands
 			if len(field) > 0 && field[0] == "/prepare" {
 				if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {

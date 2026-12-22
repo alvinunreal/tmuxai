@@ -3,8 +3,12 @@ package internal
 import (
 	"bufio"
 	"bytes"
+	"os"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/alvinunreal/tmuxai/config"
 )
 
 func TestHandleEscapeSequence_LeftArrow(t *testing.T) {
@@ -268,6 +272,111 @@ func TestReadEscapeSequence_StandaloneESC(t *testing.T) {
 	// Should return just the ESC byte (27) when timeout occurs
 	if len(seq) != 1 || seq[0] != 27 {
 		t.Errorf("Expected sequence [27], got %v", seq)
+	}
+}
+
+func withTestStdin(t *testing.T, input string, fn func()) {
+	t.Helper()
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+
+	oldStdin := os.Stdin
+	os.Stdin = r
+	defer func() {
+		os.Stdin = oldStdin
+		_ = r.Close()
+	}()
+
+	if _, err := w.WriteString(input); err != nil {
+		t.Fatalf("write stdin: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("close stdin writer: %v", err)
+	}
+
+	fn()
+}
+
+func newConfirmTestManager() *Manager {
+	return &Manager{
+		Config: &config.Config{
+			Yolo:                  false,
+			SendKeysConfirm:       true,
+			PasteMultilineConfirm: true,
+			ExecConfirm:           true,
+		},
+		SessionOverrides: make(map[string]interface{}),
+	}
+}
+
+func TestConfirmedToExecAlwaysEnablesYolo(t *testing.T) {
+	for _, input := range []string{"a\n", "always\n", "A\n"} {
+		t.Run(strings.TrimSpace(input), func(t *testing.T) {
+			manager := newConfirmTestManager()
+			var approved bool
+			var command string
+
+			withTestStdin(t, input, func() {
+				approved, command = manager.confirmedToExecFn("echo hi", "Execute this command?", true)
+			})
+
+			if !approved {
+				t.Fatal("expected always to approve the current command")
+			}
+			if command != "echo hi" {
+				t.Fatalf("expected original command, got %q", command)
+			}
+			if !manager.GetYolo() {
+				t.Fatal("expected always to enable yolo")
+			}
+			if manager.SessionOverrides["yolo"] != true {
+				t.Fatalf("expected boolean yolo override, got %#v", manager.SessionOverrides["yolo"])
+			}
+			if manager.GetExecConfirm() || manager.GetSendKeysConfirm() || manager.GetPasteMultilineConfirm() {
+				t.Fatal("expected yolo to skip later confirmations")
+			}
+		})
+	}
+}
+
+func TestConfirmedToExecEnterDoesNotEnableYolo(t *testing.T) {
+	manager := newConfirmTestManager()
+	var approved bool
+
+	withTestStdin(t, "\n", func() {
+		approved, _ = manager.confirmedToExecFn("echo hi", "Execute this command?", true)
+	})
+
+	if !approved {
+		t.Fatal("expected empty enter to approve the current command")
+	}
+	if manager.GetYolo() {
+		t.Fatal("expected enter to leave yolo off")
+	}
+	if _, exists := manager.SessionOverrides["yolo"]; exists {
+		t.Fatal("expected enter not to set a yolo override")
+	}
+	if !manager.GetExecConfirm() {
+		t.Fatal("expected confirmations to remain enabled")
+	}
+}
+
+func TestConfirmedToExecNoLeavesYoloUnchanged(t *testing.T) {
+	manager := newConfirmTestManager()
+	var approved bool
+
+	withTestStdin(t, "n\n", func() {
+		approved, _ = manager.confirmedToExecFn("echo hi", "Paste multiline content?", false)
+	})
+
+	if approved {
+		t.Fatal("expected no to reject the current command")
+	}
+	if manager.GetYolo() {
+		t.Fatal("expected no to leave yolo off")
 	}
 }
 

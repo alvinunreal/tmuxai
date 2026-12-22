@@ -45,9 +45,9 @@ func (m *Manager) confirmedToExecFn(command string, prompt string, edit bool) (b
 
 	var promptText string
 	if edit {
-		promptText = fmt.Sprintf("%s %s [Y/n/e]: ", riskColor.Sprint(riskIcon), prompt)
+		promptText = fmt.Sprintf("%s %s [Y/n/e/a]: ", riskColor.Sprint(riskIcon), prompt)
 	} else {
-		promptText = fmt.Sprintf("%s %s [Y/n]: ", riskColor.Sprint(riskIcon), prompt)
+		promptText = fmt.Sprintf("%s %s [Y/n/a]: ", riskColor.Sprint(riskIcon), prompt)
 	}
 
 	promptStr := promptColor.Sprint(promptText)
@@ -70,6 +70,10 @@ func (m *Manager) confirmedToExecFn(command string, prompt string, edit bool) (b
 
 	switch confirmInput {
 	case "y", "yes", "ok", "sure":
+		return true, command
+	case "a", "always":
+		m.SessionOverrides["yolo"] = true
+		m.Println("Yolo: on")
 		return true, command
 	case "e", "edit":
 		// Use external editor (Git-like approach)

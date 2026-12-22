@@ -21,6 +21,114 @@ func TestProcessSubCommand_ConfigSetAcceptsUppercaseBoolean(t *testing.T) {
 	assert.False(t, manager.GetExecConfirm())
 }
 
+func newYoloTestManager(configYolo bool) *Manager {
+	return &Manager{
+		Config: &config.Config{
+			Yolo:                  configYolo,
+			SendKeysConfirm:       true,
+			PasteMultilineConfirm: true,
+			ExecConfirm:           true,
+		},
+		SessionOverrides: make(map[string]any),
+		Messages:         []ChatMessage{{Content: "keep until clear"}},
+		ExecPane:         &system.TmuxPaneDetails{Id: "exec-pane"},
+	}
+}
+
+func assertConfirmationsRequired(t *testing.T, manager *Manager, required bool) {
+	t.Helper()
+	assert.Equal(t, required, manager.GetSendKeysConfirm())
+	assert.Equal(t, required, manager.GetPasteMultilineConfirm())
+	assert.Equal(t, required, manager.GetExecConfirm())
+}
+
+func TestProcessSubCommand_YoloOnOffChangesGetters(t *testing.T) {
+	manager := newYoloTestManager(false)
+
+	assert.False(t, manager.GetYolo())
+	assertConfirmationsRequired(t, manager, true)
+
+	manager.ProcessSubCommand("/yolo on")
+	assert.True(t, manager.GetYolo())
+	assert.Equal(t, true, manager.SessionOverrides["yolo"])
+	assertConfirmationsRequired(t, manager, false)
+
+	manager.ProcessSubCommand("/yolo off")
+	assert.False(t, manager.GetYolo())
+	assert.Equal(t, false, manager.SessionOverrides["yolo"])
+	assertConfirmationsRequired(t, manager, true)
+
+	manager.ProcessSubCommand("/yolo true")
+	assert.True(t, manager.GetYolo())
+	assertConfirmationsRequired(t, manager, false)
+
+	manager.ProcessSubCommand("/yolo false")
+	assert.False(t, manager.GetYolo())
+	assertConfirmationsRequired(t, manager, true)
+}
+
+func TestProcessSubCommand_YoloOffOverridesConfigAndCLI(t *testing.T) {
+	t.Run("config yolo true", func(t *testing.T) {
+		manager := newYoloTestManager(true)
+		assert.True(t, manager.GetYolo())
+		assertConfirmationsRequired(t, manager, false)
+
+		manager.ProcessSubCommand("/yolo off")
+		assert.False(t, manager.GetYolo())
+		assert.Equal(t, false, manager.SessionOverrides["yolo"])
+		assertConfirmationsRequired(t, manager, true)
+	})
+
+	t.Run("cli --yolo session override", func(t *testing.T) {
+		manager := newYoloTestManager(false)
+		manager.SessionOverrides["yolo"] = true
+		assert.True(t, manager.GetYolo())
+		assertConfirmationsRequired(t, manager, false)
+
+		manager.ProcessSubCommand("/yolo off")
+		assert.False(t, manager.GetYolo())
+		assert.Equal(t, false, manager.SessionOverrides["yolo"])
+		assertConfirmationsRequired(t, manager, true)
+	})
+}
+
+func TestProcessSubCommand_YoloInvalidArgsLeaveStateUnchanged(t *testing.T) {
+	manager := newYoloTestManager(false)
+	manager.ProcessSubCommand("/yolo on")
+	assert.True(t, manager.GetYolo())
+
+	manager.ProcessSubCommand("/yolo maybe")
+	assert.True(t, manager.GetYolo())
+	assert.Equal(t, true, manager.SessionOverrides["yolo"])
+	assertConfirmationsRequired(t, manager, false)
+
+	manager.ProcessSubCommand("/yolo on extra")
+	assert.True(t, manager.GetYolo())
+	assertConfirmationsRequired(t, manager, false)
+
+	manager.ProcessSubCommand("/yolo")
+	assert.True(t, manager.GetYolo())
+	assertConfirmationsRequired(t, manager, false)
+}
+
+func TestProcessSubCommand_ClearAndResetKeepYolo(t *testing.T) {
+	manager := newYoloTestManager(false)
+	manager.ProcessSubCommand("/yolo on")
+	assert.True(t, manager.GetYolo())
+
+	manager.ProcessSubCommand("/clear")
+	assert.True(t, manager.GetYolo())
+	assert.Equal(t, true, manager.SessionOverrides["yolo"])
+	assert.Empty(t, manager.Messages)
+
+	manager.Messages = []ChatMessage{{Content: "again"}}
+	manager.ProcessSubCommand("/reset")
+	assert.True(t, manager.GetYolo())
+	assert.Equal(t, true, manager.SessionOverrides["yolo"])
+	assert.Empty(t, manager.Messages)
+	assertConfirmationsRequired(t, manager, false)
+}
+
 // Test /prepare command behavior with subshell
 func TestProcessSubCommand_PrepareSubshell(t *testing.T) {
 	manager := &Manager{
