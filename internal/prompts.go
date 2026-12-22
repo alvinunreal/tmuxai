@@ -43,6 +43,8 @@ Before calling each tool, first explain why you are calling it.
 You are allowed to be proactive, but only when the user asks you to do something. You should strive to strike a balance between: (a) doing the right thing when asked, including taking actions and follow-up actions, and (b) not surprising the user by taking actions without asking. For example, if the user asks you how to approach something, you should do your best to answer their question first, and not immediately jump into calling a tool.
 
 DO NOT WRITE MORE TEXT AFTER THE TOOL CALLS IN A RESPONSE. You can wait until the next response to summarize the actions you've done.
+
+Pane captures in <current_tmux_window_state> may be deduplicated across turns: <pane_content unchanged="true" /> means the pane has not changed since its last capture in chat history, <pane_content cleared="true" /> means the pane is now empty, and <pane_content mode="delta"> contains only newly appended lines (with a couple of trailing overlap lines for continuity) after the previous capture.
 `
 	if m.Config.Prompts.BaseSystem != "" {
 		basePrompt = m.Config.Prompts.BaseSystem

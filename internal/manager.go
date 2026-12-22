@@ -62,6 +62,11 @@ type Manager struct {
 	McpToolDefCached string
 	mcpDirty         bool
 
+	// Per-pane capture state for incremental delta rendering.
+	// lastPaneStates only tracks captures already committed to m.Messages.
+	lastPaneStates    map[string]paneCaptureState
+	pendingPaneStates map[string]paneCaptureState
+
 	// Functions for mocking
 	confirmedToExec   func(command string, prompt string, edit bool) (bool, string)
 	getTmuxPanesInXml func(config *config.Config) string

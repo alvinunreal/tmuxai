@@ -149,6 +149,7 @@ func (m *Manager) ProcessSubCommand(command string) {
 		time.Sleep(500 * time.Millisecond)
 		m.ExecPane.Refresh(m.GetMaxCaptureLines())
 		m.Messages = []ChatMessage{}
+		m.resetPaneCaptureState()
 
 		fmt.Println(m.ExecPane.String())
 		m.parseExecPaneCommandHistory()
@@ -162,12 +163,14 @@ func (m *Manager) ProcessSubCommand(command string) {
 
 	case prefixMatch(commandPrefix, "/clear"):
 		m.Messages = []ChatMessage{}
+		m.resetPaneCaptureState()
 		_ = system.TmuxClearPane(m.PaneId)
 		return
 
 	case prefixMatch(commandPrefix, "/reset"):
 		m.Status = ""
 		m.Messages = []ChatMessage{}
+		m.resetPaneCaptureState()
 		_ = system.TmuxClearPane(m.PaneId)
 		_ = system.TmuxClearPane(m.ExecPane.Id)
 		return

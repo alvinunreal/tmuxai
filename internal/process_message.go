@@ -221,6 +221,7 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 	if !validResponse {
 		m.Println("AI didn't follow guidelines, trying again...")
 		m.Messages = append(m.Messages, currentMessage, responseMsg)
+		m.commitPaneCaptureState()
 		return m.ProcessUserMessage(ctx, guidelineError)
 
 	}
@@ -241,6 +242,7 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 	if r.ExecPaneSeemsBusy || r.NoComment || (len(r.MCPToolCalls) > 0 && m.McpManager != nil) {
 	} else {
 		m.Messages = append(m.Messages, currentMessage, responseMsg)
+		m.commitPaneCaptureState()
 	}
 
 	// observe/prepared mode
@@ -349,6 +351,7 @@ func (m *Manager) ProcessUserMessage(ctx context.Context, message string) bool {
 	if len(r.MCPToolCalls) > 0 && m.McpManager != nil {
 		// Append user message and AI response first
 		m.Messages = append(m.Messages, currentMessage, responseMsg)
+		m.commitPaneCaptureState()
 
 		for _, call := range r.MCPToolCalls {
 			displayName := strings.TrimPrefix(call.Name, "mcp__")

@@ -52,6 +52,12 @@ func (m *Manager) getTmuxPanesInXmlFn(config *config.Config) string {
 			filteredPanes = append(filteredPanes, p)
 		}
 	}
+	prevStates := m.lastPaneStates
+	if len(m.Messages) == 0 {
+		prevStates = nil
+	}
+	pendingStates := make(map[string]paneCaptureState, len(filteredPanes))
+
 	for _, pane := range filteredPanes {
 		if !pane.IsTmuxAiPane {
 			pane.Refresh(m.GetMaxCaptureLines())
@@ -83,14 +89,39 @@ func (m *Manager) getTmuxPanesInXmlFn(config *config.Config) string {
 		fmt.Fprintf(&currentTmuxWindow, " - HistorySize: %d\n", pane.HistorySize)
 		fmt.Fprintf(&currentTmuxWindow, " - HistoryLimit: %d\n", pane.HistoryLimit)
 
-		if !pane.IsTmuxAiPane && pane.Content != "" {
-			currentTmuxWindow.WriteString("<pane_content>\n")
-			currentTmuxWindow.WriteString(pane.Content)
-			currentTmuxWindow.WriteString("\n</pane_content>\n")
+		if !pane.IsTmuxAiPane {
+			currState := paneCaptureState{
+				Content:     pane.Content,
+				AlternateOn: pane.AlternateOn,
+			}
+			pendingStates[pane.Id] = currState
+
+			prevState, hasPrev := prevStates[pane.Id]
+			rendered := computePaneContentDelta(prevState, hasPrev, currState)
+			switch rendered.Mode {
+			case paneContentUnchanged:
+				if pane.Content != "" {
+					currentTmuxWindow.WriteString("<pane_content unchanged=\"true\" />\n")
+				}
+			case paneContentCleared:
+				currentTmuxWindow.WriteString("<pane_content cleared=\"true\" />\n")
+			case paneContentDelta:
+				currentTmuxWindow.WriteString("<pane_content mode=\"delta\">\n")
+				currentTmuxWindow.WriteString(rendered.Content)
+				currentTmuxWindow.WriteString("\n</pane_content>\n")
+			default:
+				if rendered.Content != "" {
+					currentTmuxWindow.WriteString("<pane_content>\n")
+					currentTmuxWindow.WriteString(rendered.Content)
+					currentTmuxWindow.WriteString("\n</pane_content>\n")
+				}
+			}
 		}
 
 		fmt.Fprintf(&currentTmuxWindow, "</%s>\n\n", title)
 	}
+
+	m.pendingPaneStates = pendingStates
 
 	currentTmuxWindow.WriteString("</current_tmux_window_state>\n")
 	return currentTmuxWindow.String()

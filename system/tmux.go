@@ -78,7 +78,7 @@ func buildSplitWindowArgs(target string, splitArgs []string) ([]string, error) {
 
 // TmuxPanesDetails gets details for all panes in a target window
 var TmuxPanesDetails = func(target string) ([]TmuxPaneDetails, error) {
-	cmd := exec.Command("tmux", "list-panes", "-t", target, "-F", "#{pane_id},#{pane_active},#{pane_pid},#{pane_current_command},#{history_size},#{history_limit}")
+	cmd := exec.Command("tmux", "list-panes", "-t", target, "-F", "#{pane_id},#{pane_active},#{pane_pid},#{pane_current_command},#{history_size},#{history_limit},#{alternate_on}")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -103,8 +103,8 @@ var TmuxPanesDetails = func(target string) ([]TmuxPaneDetails, error) {
 			continue
 		}
 
-		parts := strings.SplitN(line, ",", 6)
-		if len(parts) < 5 {
+		parts := strings.SplitN(line, ",", 7)
+		if len(parts) < 6 {
 			logger.Error("Invalid pane details format for line: %s", line)
 			continue
 		}
@@ -120,6 +120,7 @@ var TmuxPanesDetails = func(target string) ([]TmuxPaneDetails, error) {
 		pid, _ := strconv.Atoi(parts[2])
 		historySize, _ := strconv.Atoi(parts[4])
 		historyLimit, _ := strconv.Atoi(parts[5])
+		alternateOn := len(parts) >= 7 && parts[6] == "1"
 		currentCommandArgs := GetProcessArgs(pid)
 		isSubShell := IsSubShell(parts[3])
 
@@ -131,6 +132,7 @@ var TmuxPanesDetails = func(target string) ([]TmuxPaneDetails, error) {
 			CurrentCommandArgs: currentCommandArgs,
 			HistorySize:        historySize,
 			HistoryLimit:       historyLimit,
+			AlternateOn:        alternateOn,
 			IsSubShell:         isSubShell,
 		}
 
