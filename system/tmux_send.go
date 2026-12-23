@@ -9,12 +9,16 @@ import (
 	"github.com/alvinunreal/tmuxai/logger"
 )
 
+// TmuxSendCommandToPane sends command to a pane line by line. With autoenter
+// the lines are commands or pasted content, so they are sent as plain text
+// followed by Enter. Without it key names such as "Escape" or "C-c" are sent as
+// keys.
 var TmuxSendCommandToPane = func(paneId string, command string, autoenter bool) error {
 	lines := strings.Split(command, "\n")
 	for i, line := range lines {
 
 		if line != "" {
-			if !containsSpecialKey(line) {
+			if autoenter || !containsSpecialKey(line) {
 				// Only replace semicolons at the end of the line
 				if strings.HasSuffix(line, ";") {
 					line = line[:len(line)-1] + "\\;"
