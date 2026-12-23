@@ -47,7 +47,7 @@ func TestTmuxSendCommandToPane(t *testing.T) {
 			command:   `echo Press Enter to continue`,
 			autoenter: true,
 			want: []string{
-				"send-keys|-t|%1|-l|echo Press Enter to continue",
+				"send-keys|-t|%1|-l|--|echo Press Enter to continue",
 				"send-keys|-t|%1|Enter",
 			},
 		},
@@ -56,11 +56,11 @@ func TestTmuxSendCommandToPane(t *testing.T) {
 			command:   "def upload():\n    # Home directory\n    return Download()",
 			autoenter: true,
 			want: []string{
-				"send-keys|-t|%1|-l|def upload():",
+				"send-keys|-t|%1|-l|--|def upload():",
 				"send-keys|-t|%1|Enter",
-				"send-keys|-t|%1|-l|    # Home directory",
+				"send-keys|-t|%1|-l|--|    # Home directory",
 				"send-keys|-t|%1|Enter",
-				"send-keys|-t|%1|-l|    return Download()",
+				"send-keys|-t|%1|-l|--|    return Download()",
 				"send-keys|-t|%1|Enter",
 			},
 		},
@@ -69,7 +69,18 @@ func TestTmuxSendCommandToPane(t *testing.T) {
 			command:   `cd Downloads;`,
 			autoenter: true,
 			want: []string{
-				`send-keys|-t|%1|-l|cd Downloads\;`,
+				`send-keys|-t|%1|-l|--|cd Downloads\;`,
+				"send-keys|-t|%1|Enter",
+			},
+		},
+		{
+			name:      "pasted list",
+			command:   "- Home directory\n- other",
+			autoenter: true,
+			want: []string{
+				"send-keys|-t|%1|-l|--|- Home directory",
+				"send-keys|-t|%1|Enter",
+				"send-keys|-t|%1|-l|--|- other",
 				"send-keys|-t|%1|Enter",
 			},
 		},

@@ -23,7 +23,8 @@ var TmuxSendCommandToPane = func(paneId string, command string, autoenter bool) 
 				if strings.HasSuffix(line, ";") {
 					line = line[:len(line)-1] + "\\;"
 				}
-				cmd := exec.Command("tmux", "send-keys", "-t", paneId, "-l", line)
+				// "--" so a line starting with "-" is not read as an option
+				cmd := exec.Command("tmux", "send-keys", "-t", paneId, "-l", "--", line)
 				var stderr bytes.Buffer
 				cmd.Stderr = &stderr
 				err := cmd.Run()
