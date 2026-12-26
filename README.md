@@ -20,6 +20,13 @@
     <a href="https://t.me/boringdystopiadevelopment"><img src="https://img.shields.io/badge/Telegram-Join%20channel-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Join channel"></a>
     <br/>
     <br/>
+    <a href="https://trustopensourcealternative.com/tool/tmuxai">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://trustopensourcealternative.com/badge/tmuxai-dark.svg">
+        <img src="https://trustopensourcealternative.com/badge/tmuxai.svg" alt="TmuxAI - Trust Audited 6/6 True FOSS Apache-2.0" width="292" height="66">
+      </picture>
+    </a>
+    <br/>
     <br/>
     <a href="https://tmuxai.dev/screenshots" target="_blank">Screenshots</a> |
     <a href="https://github.com/alvinunreal/tmuxai/issues/new?labels=bug&template=bug_report.md" target="_blank">Report Bug</a> |
