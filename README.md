@@ -71,7 +71,7 @@
   - [What is Squashing?](#what-is-squashing)
   - [Manual Squashing](#manual-squashing)
 - [Multiline Input](#multiline-input)
-- [Web Search & Fetch](#web-search-and-fetch)
+- [Web Search & Fetch](#web-search--fetch)
 - [MCP Server Tools](#mcp-server-tools)
 - [Core Commands](#core-commands)
 - [Command-Line Usage](#command-line-usage)
@@ -692,6 +692,8 @@ models:
     provider: "github-copilot"
     model: "claude-sonnet-4.5"
 ```
+
+### Switching Between Models
 
 **Interactive Commands:**
 ```bash
