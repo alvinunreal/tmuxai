@@ -379,6 +379,18 @@ func (c *AiClient) GetResponseFromChatMessages(ctx context.Context, chatMessages
 	return result, nil
 }
 
+// applyCustomHeaders sets user-configured HTTP headers on an outgoing API request.
+// Empty/whitespace-only header names are skipped.
+func applyCustomHeaders(req *http.Request, headers map[string]string) {
+	for k, v := range headers {
+		key := strings.TrimSpace(k)
+		if key == "" {
+			continue
+		}
+		req.Header.Set(key, v)
+	}
+}
+
 // ChatCompletion sends a chat completion request to the OpenRouter API
 func (c *AiClient) ChatCompletion(ctx context.Context, messages []Message, model string) (AIResult, error) {
 	reqBody := ChatCompletionRequest{
@@ -393,6 +405,7 @@ func (c *AiClient) ChatCompletion(ctx context.Context, messages []Message, model
 	var apiBase string
 	var apiVersion string
 	var deploymentName string
+	var customHeaders map[string]string
 
 	// Try to get model configuration
 	if c.configMgr != nil {
@@ -403,6 +416,7 @@ func (c *AiClient) ChatCompletion(ctx context.Context, messages []Message, model
 			apiBase = modelConfig.APIBase
 			apiVersion = modelConfig.APIVersion
 			deploymentName = modelConfig.DeploymentName
+			customHeaders = modelConfig.Headers
 		}
 	}
 
@@ -465,6 +479,7 @@ func (c *AiClient) ChatCompletion(ctx context.Context, messages []Message, model
 
 	req.Header.Set("HTTP-Referer", "https://github.com/alvinunreal/tmuxai")
 	req.Header.Set("X-Title", "TmuxAI")
+	applyCustomHeaders(req, customHeaders)
 
 	// Log the request details for debugging before sending
 	logger.Debug("Sending API request to: %s with model: %s", url, model)
@@ -551,12 +566,14 @@ func (c *AiClient) Response(ctx context.Context, messages []Message, model strin
 	// Get model configuration for OpenAI
 	var apiKey string
 	var baseURL string
+	var customHeaders map[string]string
 
 	// Try to get model configuration
 	if c.configMgr != nil {
 		if modelConfig, exists := c.configMgr.GetCurrentModelConfig(); exists && modelConfig.Provider == "openai" {
 			apiKey = modelConfig.APIKey
 			baseURL = modelConfig.BaseURL
+			customHeaders = modelConfig.Headers
 		}
 	}
 
@@ -593,6 +610,7 @@ func (c *AiClient) Response(ctx context.Context, messages []Message, model strin
 
 	req.Header.Set("HTTP-Referer", "https://github.com/alvinunreal/tmuxai")
 	req.Header.Set("X-Title", "TmuxAI")
+	applyCustomHeaders(req, customHeaders)
 
 	// Log the request details for debugging before sending
 	logger.Debug("Sending Responses API request to: %s with model: %s", url, model)
