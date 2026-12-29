@@ -2,12 +2,16 @@ package internal
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/alvinunreal/tmuxai/config"
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/spf13/viper"
 )
 
 func TestAzureOpenAIEndpoint(t *testing.T) {
@@ -602,5 +606,140 @@ func TestGeminiProviderSelection(t *testing.T) {
 				t.Errorf("expected '%s', got '%s'", tt.expectedAPIType, apiType)
 			}
 		})
+	}
+}
+
+func TestCustomModelHeadersChatCompletion(t *testing.T) {
+	t.Cleanup(viper.Reset)
+
+	var gotSession, gotUserAgent, gotTitle, gotAuth string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotSession = r.Header.Get("x-opencode-session")
+		gotUserAgent = r.Header.Get("User-Agent")
+		gotTitle = r.Header.Get("X-Title")
+		gotAuth = r.Header.Get("Authorization")
+		if gotSession == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"type":"error","error":{"type":"MissingSessionID","message":"Request is missing x-opencode-session"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	defer server.Close()
+
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	yamlCfg := fmt.Sprintf(`default_model: "opencode-go"
+models:
+  opencode-go:
+    provider: "openrouter"
+    model: "deepseek-v4.1-flash-free"
+    base_url: %q
+    api_key: "oc_sk_test"
+    headers:
+      x-opencode-session: "tmuxai-main"
+      User-Agent: "tmuxai/1.0"
+      X-Title: "CustomTitle"
+`, server.URL)
+	if err := os.WriteFile(cfgPath, []byte(yamlCfg), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		t.Fatalf("config.Load error: %v", err)
+	}
+
+	manager := &Manager{
+		Config:           cfg,
+		SessionOverrides: make(map[string]interface{}),
+		LoadedKBs:        make(map[string]string),
+	}
+	client := NewAiClient(cfg)
+	client.SetConfigManager(manager)
+
+	resp, err := client.ChatCompletion(context.Background(), []Message{{Role: "user", Content: "hi"}}, "deepseek-v4.1-flash-free")
+	if err != nil {
+		t.Fatalf("ChatCompletion error: %v", err)
+	}
+	if resp.Content != "ok" {
+		t.Errorf("unexpected response: %q", resp.Content)
+	}
+	if gotSession != "tmuxai-main" {
+		t.Errorf("expected x-opencode-session header 'tmuxai-main', got %q", gotSession)
+	}
+	if gotUserAgent != "tmuxai/1.0" {
+		t.Errorf("expected User-Agent header 'tmuxai/1.0', got %q", gotUserAgent)
+	}
+	if gotTitle != "CustomTitle" {
+		t.Errorf("expected X-Title header override 'CustomTitle', got %q", gotTitle)
+	}
+	if gotAuth != "Bearer oc_sk_test" {
+		t.Errorf("expected Authorization header 'Bearer oc_sk_test', got %q", gotAuth)
+	}
+}
+
+func TestCustomModelHeadersResponsesAPI(t *testing.T) {
+	t.Cleanup(viper.Reset)
+
+	var gotSession, gotGateway, gotAuth string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotSession = r.Header.Get("x-opencode-session")
+		gotGateway = r.Header.Get("X-Custom-Gateway")
+		gotAuth = r.Header.Get("Authorization")
+		if gotSession == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"type":"error","error":{"type":"MissingSessionID","message":"Request is missing x-opencode-session"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"output_text":"ok from responses","id":"resp-1","object":"response","created_at":1234567890}`))
+	}))
+	defer server.Close()
+
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	yamlCfg := fmt.Sprintf(`default_model: "openai-custom"
+models:
+  openai-custom:
+    provider: "openai"
+    model: "gpt-5-codex"
+    base_url: %q
+    api_key: "sk-test"
+    headers:
+      x-opencode-session: "tmuxai-responses"
+      X-Custom-Gateway: "gw-1"
+`, server.URL)
+	if err := os.WriteFile(cfgPath, []byte(yamlCfg), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		t.Fatalf("config.Load error: %v", err)
+	}
+
+	manager := &Manager{
+		Config:           cfg,
+		SessionOverrides: make(map[string]interface{}),
+		LoadedKBs:        make(map[string]string),
+	}
+	client := NewAiClient(cfg)
+	client.SetConfigManager(manager)
+
+	resp, err := client.Response(context.Background(), []Message{{Role: "user", Content: "hi"}}, "gpt-5-codex")
+	if err != nil {
+		t.Fatalf("Response error: %v", err)
+	}
+	if resp.Content != "ok from responses" {
+		t.Errorf("unexpected response: %q", resp.Content)
+	}
+	if gotSession != "tmuxai-responses" {
+		t.Errorf("expected x-opencode-session header 'tmuxai-responses', got %q", gotSession)
+	}
+	if gotGateway != "gw-1" {
+		t.Errorf("expected X-Custom-Gateway header 'gw-1', got %q", gotGateway)
+	}
+	if gotAuth != "Bearer sk-test" {
+		t.Errorf("expected Authorization header 'Bearer sk-test', got %q", gotAuth)
 	}
 }

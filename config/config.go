@@ -62,10 +62,11 @@ type AzureOpenAIConfig struct {
 
 // ModelConfig holds a single model configuration
 type ModelConfig struct {
-	Provider string `mapstructure:"provider"`
-	Model    string `mapstructure:"model"`
-	APIKey   string `mapstructure:"api_key"`
-	BaseURL  string `mapstructure:"base_url"`
+	Provider string            `mapstructure:"provider"`
+	Model    string            `mapstructure:"model"`
+	APIKey   string            `mapstructure:"api_key"`
+	BaseURL  string            `mapstructure:"base_url"`
+	Headers  map[string]string `mapstructure:"headers"`
 
 	// Azure-specific fields
 	APIBase        string `mapstructure:"api_base"`

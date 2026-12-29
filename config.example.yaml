@@ -62,6 +62,16 @@ models:
     api_key: "sk-or-your-openrouter-key"
     base_url: http://localhost:11434/v1
 
+  # Optional custom HTTP headers (e.g. for OpenCode Go or custom API gateways)
+  # opencode-go:
+  #   provider: "openrouter"
+  #   model: "deepseek-v4.1-flash-free"
+  #   api_key: "${OPENCODE_API_KEY}"
+  #   base_url: "https://opencode.ai/inference/go/openai/v1"
+  #   headers:
+  #     x-opencode-session: "tmuxai-main"
+  #     User-Agent: "tmuxai/1.0"
+
   # Responses API
   codex:
     provider: "openai"

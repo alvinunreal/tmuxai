@@ -76,3 +76,31 @@ func TestResolveEnvKeyInConfig_WebSearchProviders(t *testing.T) {
 		t.Errorf("expected default provider to stay 'brave', got %q", cfg.WebSearch.DefaultProvider)
 	}
 }
+
+func TestResolveEnvKeyInConfig_ModelHeaders(t *testing.T) {
+	t.Setenv("TEST_OPENCODE_SESSION", "session-from-env")
+
+	cfg := DefaultConfig()
+	cfg.Models = map[string]ModelConfig{
+		"opencode-go": {
+			Provider: "openrouter",
+			Model:    "deepseek-v4.1-flash-free",
+			BaseURL:  "https://opencode.ai/inference/go/openai/v1",
+			APIKey:   "oc_sk_test",
+			Headers: map[string]string{
+				"x-opencode-session": "${TEST_OPENCODE_SESSION}",
+				"User-Agent":         "tmuxai/1.0",
+			},
+		},
+	}
+
+	ResolveEnvKeyInConfig(cfg)
+
+	got := cfg.Models["opencode-go"].Headers
+	if got["x-opencode-session"] != "session-from-env" {
+		t.Errorf("expected x-opencode-session 'session-from-env', got %q", got["x-opencode-session"])
+	}
+	if got["User-Agent"] != "tmuxai/1.0" {
+		t.Errorf("expected User-Agent 'tmuxai/1.0', got %q", got["User-Agent"])
+	}
+}
