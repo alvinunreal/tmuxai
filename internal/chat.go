@@ -3,19 +3,19 @@ package internal
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/alvinunreal/tmuxai/config"
-	"github.com/nyaosorg/go-readline-ny"
-	"github.com/nyaosorg/go-readline-ny/completion"
-	"github.com/nyaosorg/go-readline-ny/keys"
-	"github.com/nyaosorg/go-readline-ny/simplehistory"
+	"github.com/xo/rline"
 )
 
 // Message represents a chat message
@@ -37,74 +37,145 @@ func NewCLIInterface(manager *Manager) *CLIInterface {
 	}
 }
 
+var ansiPromptRE = regexp.MustCompile("\x1b\\[[0-9;:?]*[ -/]*[@-~]")
+
+func readlinePrompt(prompt string) string {
+	return ansiPromptRE.ReplaceAllStringFunc(prompt, func(seq string) string {
+		return "\x01" + seq + "\x02"
+	})
+}
+
+func isUTF8Locale(loc string) bool {
+	if strings.EqualFold(loc, "UTF-8") || strings.EqualFold(loc, "utf8") {
+		return false
+	}
+	lower := strings.ToLower(loc)
+	return strings.Contains(lower, "utf-8") || strings.Contains(lower, "utf8")
+}
+
+// rline reads the locale once, when it opens the session. A C locale or bare
+// UTF-8 makes it treat non-ASCII input as Meta keys.
+func ensureUTF8Locale() func() {
+	loc := ""
+	for _, name := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
+		if value := os.Getenv(name); value != "" {
+			loc = value
+			break
+		}
+	}
+	if isUTF8Locale(loc) {
+		return func() {}
+	}
+	old, ok := os.LookupEnv("LC_ALL")
+	_ = os.Setenv("LC_ALL", "C.UTF-8")
+	return func() {
+		if ok {
+			_ = os.Setenv("LC_ALL", old)
+		} else {
+			_ = os.Unsetenv("LC_ALL")
+		}
+	}
+}
+
+func newRlineSession(options ...rline.Option) (*rline.Prompt, error) {
+	restoreLocale := ensureUTF8Locale()
+	defer restoreLocale()
+	return rline.New(options...)
+}
+
+func migrateLegacyHistory(path string) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if len(data) == 0 || data[len(data)-1] == '\n' {
+		return nil
+	}
+	var out bytes.Buffer
+	for _, line := range bytes.Split(data, []byte{'\n'}) {
+		if len(line) == 0 {
+			continue
+		}
+		for _, ch := range line {
+			switch {
+			case ch == '\\':
+				out.WriteString(`\\`)
+			case ch == '\r':
+			case ch == '\t':
+				out.WriteString(`\t`)
+			case ch < ' ' || ch > '~' || ch == '#':
+				fmt.Fprintf(&out, `\x%02X`, ch)
+			default:
+				out.WriteByte(ch)
+			}
+		}
+		out.WriteByte('\n')
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".history-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(out.Bytes()); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, path)
+}
+
 // Start starts the CLI interface
 func (c *CLIInterface) Start(initMessage string) error {
 	c.printWelcomeMessage()
 
-	// Initialize history
-	history := simplehistory.New()
-	historyFilePath := config.GetConfigFilePath("history")
-
-	// Load history from file if it exists
-	if historyData, err := os.ReadFile(historyFilePath); err == nil {
-		for _, line := range strings.Split(string(historyData), "\n") {
-			if line = strings.TrimSpace(line); line != "" {
-				history.Add(line)
-			}
-		}
+	historyPath := config.GetConfigFilePath("history")
+	if err := migrateLegacyHistory(historyPath); err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: cannot migrate history: %v\n", err)
 	}
-
-	// Initialize editor
-	editor := &readline.Editor{
-		PromptWriter: func(w io.Writer) (int, error) {
-			return io.WriteString(w, c.manager.GetPrompt())
-		},
-		History:        history,
-		HistoryCycling: true,
+	session, err := newRlineSession(
+		rline.WithPrompt("", ""),
+		rline.WithHistoryFile(historyPath),
+		rline.WithHistoryLimit(rline.NoHistoryLimit),
+		rline.WithCompleter(rline.CompleterFunc(c.complete)),
+		rline.WithUserInputrc(true),
+		rline.WithAppName("tmuxai"),
+		rline.WithCommand("edit-and-execute-command", rline.CommandFunc(c.editAndExecuteCommand)),
+	)
+	if err != nil {
+		return err
 	}
-
-	// Bind TAB key to completion
-	editor.BindKey(keys.CtrlI, c.newCompleter())
-
-	// Bind Ctrl+O and Alt+E to open current prompt in external editor
-	editorCmd := &readline.GoCommand{
-		Name: "EDIT_IN_EDITOR",
-		Func: cmdEditInEditor,
-	}
-	editor.BindKey(keys.CtrlO, editorCmd)
-	editor.BindKey(keys.AltE, editorCmd)
+	defer func() { _ = session.Close() }()
 
 	if initMessage != "" {
 		fmt.Printf("%s%s\n", c.manager.GetPrompt(), initMessage)
 		c.processInput(initMessage)
 	}
 
-	ctx := context.Background()
-
 	for {
-		line, err := editor.ReadLine(ctx)
+		line, err := session.ReadLine(readlinePrompt(c.manager.GetPrompt()))
 
-		if err == readline.CtrlC {
+		if errors.Is(err, rline.ErrInterrupted) {
 			// Ctrl+C pressed, clear the line and continue
 			continue
-		} else if err == io.EOF {
+		} else if errors.Is(err, io.EOF) {
 			// Ctrl+D pressed, exit
 			return nil
 		} else if err != nil {
 			return err
-		}
-
-		// Save history
-		if line != "" {
-			history.Add(line)
-
-			// Build history data by iterating through all entries
-			historyLines := make([]string, 0, history.Len())
-			for i := 0; i < history.Len(); i++ {
-				historyLines = append(historyLines, history.At(i))
-			}
-			historyData := strings.Join(historyLines, "\n")
-			_ = os.WriteFile(historyFilePath, []byte(historyData), 0644)
 		}
 
 		// Process the input (preserving multiline content)
@@ -130,11 +201,25 @@ func (c *CLIInterface) printWelcomeMessage() {
 	fmt.Println()
 }
 
+func editorSpec() (string, error) {
+	for _, key := range []string{"VISUAL", "EDITOR"} {
+		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+			return value, nil
+		}
+	}
+	for _, name := range []string{"vim", "vi", "nano", "emacs"} {
+		if _, err := exec.LookPath(name); err == nil {
+			return name, nil
+		}
+	}
+	return "", fmt.Errorf("no editor found; set $VISUAL or $EDITOR")
+}
+
 // startEditor opens the given text in an external editor and returns the edited result
 func startEditor(source string) (string, error) {
-	textEditor := os.Getenv("EDITOR")
-	if textEditor == "" {
-		textEditor = "vim"
+	spec, err := editorSpec()
+	if err != nil {
+		return source, err
 	}
 
 	fd, err := os.CreateTemp("", "tmuxai-prompt-*.txt")
@@ -152,7 +237,13 @@ func startEditor(source string) (string, error) {
 		return source, err
 	}
 
-	cmd := exec.Command(textEditor, fname)
+	// Run a literal executable directly so paths with spaces work.
+	var cmd *exec.Cmd
+	if path, err := exec.LookPath(spec); err == nil {
+		cmd = exec.Command(path, fname)
+	} else {
+		cmd = exec.Command("sh", "-c", spec+` "$1"`, "sh", fname)
+	}
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -169,17 +260,20 @@ func startEditor(source string) (string, error) {
 	return string(update), nil
 }
 
-// cmdEditInEditor is a readline command that opens the current buffer in an external editor
-func cmdEditInEditor(ctx context.Context, B *readline.Buffer) readline.Result {
-	result, err := startEditor(B.String())
+// editAndExecuteCommand opens the current buffer in an external editor
+func (c *CLIInterface) editAndExecuteCommand(l *rline.Line) {
+	source := l.Text()
+	edited := source
+	err := l.Release(func(io.ReadWriter) error {
+		var err error
+		edited, err = startEditor(source)
+		return err
+	})
 	if err != nil {
-		return readline.CONTINUE
+		l.Print(fmt.Sprintf("Editor error: %v\n", err))
+		return
 	}
-	B.Buffer = B.Buffer[:0]
-	B.InsertString(0, result)
-	B.Cursor = len(B.Buffer)
-	B.RepaintAll()
-	return readline.CONTINUE
+	l.Replace(edited, len(edited))
 }
 
 func (c *CLIInterface) processInput(input string) {
@@ -220,120 +314,144 @@ func (c *CLIInterface) processInput(input string) {
 	signal.Stop(sigChan)
 }
 
-// newCompleter creates a completion handler for command completion
-func (c *CLIInterface) newCompleter() *completion.CmdCompletionOrList2 {
-	return &completion.CmdCompletionOrList2{
-		Delimiter: " ",
-		Postfix:   " ",
-		Candidates: func(field []string) (forComp []string, forList []string) {
-			// Handle top-level commands
-			if len(field) == 0 || (len(field) == 1 && !strings.HasSuffix(field[0], " ")) {
-				return commands, commands
-			}
-
-			// Handle /config subcommands
-			if len(field) > 0 && field[0] == "/config" {
-				if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
-					return []string{"set", "get"}, []string{"set", "get"}
-				} else if len(field) == 2 || (len(field) == 3 && !strings.HasSuffix(field[2], " ")) {
-					return AllowedConfigKeys, AllowedConfigKeys
-				}
-			}
-
-			// Handle /yolo subcommands
-			if len(field) > 0 && field[0] == "/yolo" {
-				if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
-					return []string{"on", "off", "true", "false"}, []string{"on", "off", "true", "false"}
-				}
-			}
-
-			// Handle /prepare subcommands
-			if len(field) > 0 && field[0] == "/prepare" {
-				if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
-					return []string{"bash", "zsh", "fish"}, []string{"bash", "zsh", "fish"}
-				}
-			}
-
-			// Handle /kb subcommands
-			if len(field) > 0 && field[0] == "/kb" {
-				if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
-					return []string{"list", "load", "unload"}, []string{"list", "load", "unload"}
-				} else if (len(field) == 2 && field[1] == "load") || (len(field) >= 3 && field[1] == "load") {
-					// Get available knowledge bases for completion
-					kbs, err := c.manager.listKBs()
-					if err != nil {
-						return nil, nil
-					}
-					// Disable autocompletion when there's only one KB, bug with readline
-					if len(kbs) == 1 {
-						return nil, nil
-					}
-					return kbs, kbs
-				} else if (len(field) == 2 && field[1] == "unload") || (len(field) >= 3 && field[1] == "unload") {
-					// For unload, show loaded knowledge bases and --all option
-					var kbNames []string
-					for name := range c.manager.LoadedKBs {
-						kbNames = append(kbNames, name)
-					}
-					kbNames = append(kbNames, "--all")
-					return kbNames, kbNames
-				}
-			}
-
-			// Handle /model subcommands
-			if len(field) > 0 && field[0] == "/model" {
-				if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
-					// Return available models for completion
-					availableModels := c.manager.GetAvailableModels()
-					if len(availableModels) == 0 {
-						return nil, nil
-					}
-					// Disable autocompletion when there's only one model, bug with readline
-					if len(availableModels) == 1 {
-						return nil, nil
-					}
-					return availableModels, availableModels
-				}
-			}
-
-			// Handle /skill subcommands
-			if len(field) > 0 && field[0] == "/skill" {
-				if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
-					return []string{"list ", "load ", "unload ", "info ", "validate "}, []string{"list ", "load ", "unload ", "info ", "validate "}
-				} else if len(field) >= 2 && field[1] == "load" {
-					// Complete with skill names
-					if c.manager.Skills != nil {
-						var skillNames []string
-						for name := range c.manager.Skills.Skills {
-							skillNames = append(skillNames, name)
-						}
-						return skillNames, skillNames
-					}
-				} else if len(field) >= 2 && field[1] == "info" {
-					// Complete with skill names
-					if c.manager.Skills != nil {
-						var skillNames []string
-						for name := range c.manager.Skills.Skills {
-							skillNames = append(skillNames, name)
-						}
-						return skillNames, skillNames
-					}
-				} else if len(field) >= 2 && field[1] == "unload" {
-					// Complete with loaded skill names and --all
-					var unloadTargets []string
-					unloadTargets = append(unloadTargets, "--all ")
-					if c.manager.Skills != nil {
-						for name, skill := range c.manager.Skills.Skills {
-							if skill.Loaded {
-								unloadTargets = append(unloadTargets, name+" ")
-							}
-						}
-					}
-					return unloadTargets, unloadTargets
-				}
-			}
-
-			return nil, nil
-		},
+func completionFields(before string) ([]string, string) {
+	if before == "" {
+		return nil, ""
 	}
+	fields := strings.Fields(before)
+	if len(fields) == 0 {
+		return []string{""}, ""
+	}
+	last := before[len(before)-1]
+	if strings.ContainsRune(" \t\r\n\v\f", rune(last)) {
+		return append(fields, ""), ""
+	}
+	return fields, fields[len(fields)-1]
+}
+
+func (c *CLIInterface) complete(cmp *rline.Completion, _ string) {
+	line := cmp.Text()
+	cursor := cmp.Cursor()
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor > len(line) {
+		cursor = len(line)
+	}
+	fields, lastWord := completionFields(line[:cursor])
+	candidates := c.completionCandidates(fields)
+	if len(candidates) == 0 {
+		return
+	}
+	cmp.KeepOrder()
+	needle := strings.ToLower(lastWord)
+	deleteAfter := 0
+	for cursor+deleteAfter < len(line) &&
+		!strings.ContainsRune(" \t\r\n\v\f", rune(line[cursor+deleteAfter])) {
+		deleteAfter++
+	}
+	for _, candidate := range candidates {
+		candidate = strings.TrimRight(candidate, " ")
+		if candidate == "" || !strings.HasPrefix(strings.ToLower(candidate), needle) {
+			continue
+		}
+		if !cmp.AddCandidate(rline.Candidate{
+			Replacement:  candidate,
+			DeleteBefore: len(lastWord),
+			DeleteAfter:  deleteAfter,
+			Suffix:       " ",
+		}) {
+			break
+		}
+	}
+}
+
+// completionCandidates returns command completion candidates.
+func (c *CLIInterface) completionCandidates(field []string) []string {
+	// Handle top-level commands
+	if len(field) == 0 || (len(field) == 1 && !strings.HasSuffix(field[0], " ")) {
+		return commands
+	}
+
+	// Handle /config subcommands
+	if len(field) > 0 && field[0] == "/config" {
+		if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
+			return []string{"set", "get"}
+		} else if len(field) == 2 || (len(field) == 3 && !strings.HasSuffix(field[2], " ")) {
+			return AllowedConfigKeys
+		}
+	}
+
+	// Handle /yolo subcommands
+	if len(field) > 0 && field[0] == "/yolo" {
+		if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
+			return []string{"on", "off", "true", "false"}
+		}
+	}
+
+	// Handle /prepare subcommands
+	if len(field) > 0 && field[0] == "/prepare" {
+		if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
+			return []string{"bash", "zsh", "fish"}
+		}
+	}
+
+	// Handle /kb subcommands
+	if len(field) > 0 && field[0] == "/kb" {
+		if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
+			return []string{"list", "load", "unload"}
+		} else if (len(field) == 2 && field[1] == "load") || (len(field) >= 3 && field[1] == "load") {
+			kbs, err := c.manager.listKBs()
+			if err != nil || len(kbs) == 1 {
+				return nil
+			}
+			return kbs
+		} else if (len(field) == 2 && field[1] == "unload") || (len(field) >= 3 && field[1] == "unload") {
+			var kbNames []string
+			for name := range c.manager.LoadedKBs {
+				kbNames = append(kbNames, name)
+			}
+			kbNames = append(kbNames, "--all")
+			return kbNames
+		}
+	}
+
+	// Handle /model subcommands
+	if len(field) > 0 && field[0] == "/model" {
+		if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
+			availableModels := c.manager.GetAvailableModels()
+			if len(availableModels) <= 1 {
+				return nil
+			}
+			return availableModels
+		}
+	}
+
+	// Handle /skill subcommands
+	if len(field) > 0 && field[0] == "/skill" {
+		if len(field) == 1 || (len(field) == 2 && !strings.HasSuffix(field[1], " ")) {
+			return []string{"list", "load", "unload", "info", "validate"}
+		} else if len(field) >= 2 && (field[1] == "load" || field[1] == "info") {
+			if c.manager.Skills == nil {
+				return nil
+			}
+			var skillNames []string
+			for name := range c.manager.Skills.Skills {
+				skillNames = append(skillNames, name)
+			}
+			return skillNames
+		} else if len(field) >= 2 && field[1] == "unload" {
+			unloadTargets := []string{"--all"}
+			if c.manager.Skills != nil {
+				for name, skill := range c.manager.Skills.Skills {
+					if skill.Loaded {
+						unloadTargets = append(unloadTargets, name)
+					}
+				}
+			}
+			return unloadTargets
+		}
+	}
+
+	return nil
 }
