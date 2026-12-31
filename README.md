@@ -731,7 +731,7 @@ TmuxAI » /websearch -f 3 latest tmux best practices
 TmuxAI » /webfetch https://example.com/docs
 ```
 
-- **Providers:** Brave Search API (primary), [Firecrawl](https://firecrawl.dev) search API, self-hosted SearXNG, [Keenable](https://docs.keenable.ai/mcp-server) (keyless; add `keenable: {}` under `providers`, with an optional `api_key` for higher rate limits), or [You.com](https://you.com/docs/api-reference/search/v1-search) (keyless, about 100 searches a day; add `youcom: {}` under `providers`, with an optional `api_key` or `YDC_API_KEY` for the keyed API). Set `default_provider` to pick the one queried first; the other configured providers are tried if it fails.
+- **Providers:** Brave Search API (primary), [Firecrawl](https://firecrawl.dev) search API, self-hosted SearXNG, [Keenable](https://docs.keenable.ai/mcp-server) (keyless; add `keenable: {}` under `providers`, with an optional `api_key` for higher rate limits), [You.com](https://you.com/docs/api-reference/search/v1-search) (keyless, about 100 searches a day; add `youcom: {}` under `providers`, with an optional `api_key` or `YDC_API_KEY` for the keyed API), or [SerpApi](https://serpapi.com/manage-api-key) (add `serpapi: {}` under `providers` and set `SERPAPI_API_KEY` or `api_key`). Set `default_provider` to pick the one queried first; the other configured providers are tried if it fails.
 - **Fallback chain:** direct fetch → Wayback Machine → Google Cache
 - **Safety:** Fetched content is sanitized and injected as assistant context, not user input
 - Configure providers and limits under `web_search` and `web_fetch` in `config.yaml` (see [Configuration](#configuration))
@@ -1016,6 +1016,8 @@ web_search:
       api_key: "YOUR_FIRECRAWL_API_KEY"
     searxng:
       base_url: "http://127.0.0.1:8888"
+    # serpapi:
+    #   api_key: "${SERPAPI_API_KEY}"
 
 web_fetch:
   enabled: true

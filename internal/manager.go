@@ -456,6 +456,8 @@ func (m *Manager) initSearchEngine() {
 			providers = append(providers, NewKeenableProvider(pcfg.APIKey, pcfg.BaseURL, nil, cfg.TimeoutSeconds))
 		case "youcom":
 			providers = append(providers, NewYouComProvider(pcfg.APIKey, pcfg.BaseURL, nil, cfg.TimeoutSeconds))
+		case "serpapi":
+			providers = append(providers, NewSerpApiProvider(pcfg.APIKey, pcfg.Engine, nil, cfg.TimeoutSeconds))
 		}
 	}
 
@@ -479,6 +481,8 @@ func (m *Manager) initSearchEngine() {
 			providers = append(providers, NewKeenableProvider(pcfg.APIKey, pcfg.BaseURL, nil, cfg.TimeoutSeconds))
 		case "youcom":
 			providers = append(providers, NewYouComProvider(pcfg.APIKey, pcfg.BaseURL, nil, cfg.TimeoutSeconds))
+		case "serpapi":
+			providers = append(providers, NewSerpApiProvider(pcfg.APIKey, pcfg.Engine, nil, cfg.TimeoutSeconds))
 		}
 	}
 
