@@ -335,16 +335,18 @@ TmuxAI » /squash
 
 ## Multiline Input
 
-For longer or more complex prompts, you can open your current input in an external text editor. This is similar to how bash allows editing commands with `Ctrl+X Ctrl+E`.
+To edit a longer or more complex prompt, open the current input in an external text editor. TmuxAI uses a readline-compatible prompt and reads key bindings from `$INPUTRC` or `~/.inputrc`.
 
-**Keyboard Shortcuts:**
-- `Ctrl+O` - Open current prompt in external editor (works on all platforms)
-- `Alt+E` - Alternative binding (may not work on macOS due to Option key behavior)
+Add this line to your inputrc file to bind the editor command:
 
-When triggered, TmuxAI will:
-1. Open your `$EDITOR` (falls back to `vim` if not set) with the current prompt content
-2. Wait for you to edit, save, and close the editor
-3. Replace the prompt with the edited content
+```text
+"\C-x\C-e": edit-and-execute-command
+```
+
+When triggered, TmuxAI:
+1. Opens `$VISUAL` when set, or `$EDITOR` when set, or the first available editor from `vim`, `vi`, `nano` and `emacs` with the current prompt content.
+2. Waits for you to edit, save and close the editor.
+3. Replaces the prompt with the edited content.
 
 This is useful for:
 - Writing multi-line prompts or detailed instructions
