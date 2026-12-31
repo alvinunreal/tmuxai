@@ -131,6 +131,7 @@ type WebSearchConfig struct {
 type WebSearchProviderCfg struct {
 	APIKey  string `mapstructure:"api_key"`
 	BaseURL string `mapstructure:"base_url"`
+	Engine  string `mapstructure:"engine"`
 }
 
 // WebFetchConfig holds web fetch configuration.
